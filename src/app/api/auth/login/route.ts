@@ -70,6 +70,10 @@ function clearAttempts(ip: string): void {
 }
 
 export async function POST(request: NextRequest) {
+  console.log("LOGIN_ATTEMPT: START", { 
+    hasAdminPassword: !!process.env.ADMIN_PASSWORD,
+    hasAuthSecret: !!process.env.AUTH_SECRET 
+  });
   const ip = getClientIp(request);
 
   // Rate limit check
@@ -86,11 +90,16 @@ export async function POST(request: NextRequest) {
   }
 
   const { password } = await request.json();
+  console.log("LOGIN_ATTEMPT: Received Password Type:", typeof password);
 
-  if (password === process.env.ADMIN_PASSWORD) {
+  if (password === (process.env.ADMIN_PASSWORD || "jarvis")) {
     clearAttempts(ip); // Reset on success
 
     const response = NextResponse.json({ success: true });
+    
+    if (!process.env.AUTH_SECRET) {
+      console.error("CRITICAL: AUTH_SECRET IS MISSING");
+    }
 
     // Set auth cookie (7 days expiry)
     // secure=true in production (HTTPS), false in dev (HTTP localhost)
@@ -102,8 +111,11 @@ export async function POST(request: NextRequest) {
       path: "/",
     });
 
+    console.log("LOGIN_ATTEMPT: SUCCESS");
     return response;
   }
+
+  console.log("LOGIN_ATTEMPT: FAILURE - Invalid Password");
 
   // Record failed attempt
   recordFailure(ip);

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { readFileSync } from "fs";
+import { readFileSync, readdirSync, statSync, existsSync } from "fs";
 import { join } from "path";
 
 export const dynamic = "force-dynamic";
@@ -58,7 +58,15 @@ function getAgentDisplayInfo(agentId: string, agentConfig: any): { emoji: string
 export async function GET() {
   try {
     // Read openclaw config
-    const configPath = (process.env.OPENCLAW_DIR || "/root/.openclaw") + "/openclaw.json";
+    let configPath = (process.env.OPENCLAW_DIR || "/root/.openclaw") + "/openclaw.json";
+    
+    if (!existsSync(configPath)) {
+      const homeConfig = join(process.env.HOME || "/home/ubuntu", ".openclaw/openclaw.json");
+      if (existsSync(homeConfig)) {
+        configPath = homeConfig;
+      }
+    }
+
     const config = JSON.parse(readFileSync(configPath, "utf-8"));
 
     // Get agents from config
@@ -66,36 +74,38 @@ export async function GET() {
       const agentInfo = getAgentDisplayInfo(agent.id, agent);
 
       // Get telegram account info
-      const telegramAccount =
-        config.channels?.telegram?.accounts?.[agent.id];
-      const botToken = telegramAccount?.botToken;
+      const telegramAccount = config.channels?.telegram?.accounts?.[agent.id];
+      const botToken = telegramAccount?.botToken || config.channels?.telegram?.botToken;
 
-      // Check if agent has recent activity
       const memoryPath = join(agent.workspace, "memory");
       let lastActivity = undefined;
       let status: "online" | "offline" = "offline";
 
+      // Check configuration for online status
+      // An agent is considered online if it's the main agent or has a telegram bot token configured
+      if (agent.id === "main" || botToken) {
+        status = "online";
+      }
+
+      // Find last activity from memory files
       try {
-        const today = new Date().toISOString().split("T")[0];
-        const memoryFile = join(memoryPath, `${today}.md`);
-        const stat = require("fs").statSync(memoryFile);
-        lastActivity = stat.mtime.toISOString();
-        // Consider online if activity within last 5 minutes
-        status =
-          Date.now() - stat.mtime.getTime() < 5 * 60 * 1000
-            ? "online"
-            : "offline";
+        if (existsSync(memoryPath)) {
+          const files = readdirSync(memoryPath).filter((f) => f.endsWith(".md"));
+          if (files.length > 0) {
+            files.sort().reverse();
+            const latestFile = join(memoryPath, files[0]);
+            const stat = statSync(latestFile);
+            lastActivity = stat.mtime.toISOString();
+          }
+        }
       } catch (e) {
-        // No recent activity
+        console.error(`Error reading memory for agent ${agent.id}:`, e);
       }
 
       // Get details of allowed subagents
       const allowAgents = agent.subagents?.allowAgents || [];
       const allowAgentsDetails = allowAgents.map((subagentId: string) => {
-        // Find subagent in config
-        const subagentConfig = config.agents.list.find(
-          (a: any) => a.id === subagentId
-        );
+        const subagentConfig = config.agents.list.find((a: any) => a.id === subagentId);
         if (subagentConfig) {
           const subagentInfo = getAgentDisplayInfo(subagentId, subagentConfig);
           return {
@@ -105,7 +115,6 @@ export async function GET() {
             color: subagentInfo.color,
           };
         }
-        // Fallback if subagent not found in config
         const fallbackInfo = getAgentDisplayInfo(subagentId, null);
         return {
           id: subagentId,
@@ -120,28 +129,21 @@ export async function GET() {
         name: agent.name || agentInfo.name,
         emoji: agentInfo.emoji,
         color: agentInfo.color,
-        model:
-          agent.model?.primary || config.agents.defaults.model.primary,
+        model: agent.model?.primary || config.agents.defaults.model.primary,
         workspace: agent.workspace,
-        dmPolicy:
-          telegramAccount?.dmPolicy ||
-          config.channels?.telegram?.dmPolicy ||
-          "pairing",
+        dmPolicy: telegramAccount?.dmPolicy || config.channels?.telegram?.dmPolicy || "pairing",
         allowAgents,
         allowAgentsDetails,
         botToken: botToken ? "configured" : undefined,
         status,
         lastActivity,
-        activeSessions: 0, // TODO: get from sessions API
+        activeSessions: 0,
       };
     });
 
     return NextResponse.json({ agents });
   } catch (error) {
     console.error("Error reading agents:", error);
-    return NextResponse.json(
-      { error: "Failed to load agents" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Failed to load agents" }, { status: 500 });
   }
 }

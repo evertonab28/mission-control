@@ -1,12 +1,14 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Search, Bell, User, Command } from "lucide-react";
+import { Search, Bell, User, Command, Plus } from "lucide-react";
 import { GlobalSearch } from "@/components/GlobalSearch";
 import { NotificationDropdown } from "@/components/NotificationDropdown";
+import { NewRunModal } from "@/components/NewRunModal";
 
 export function TopBar() {
   const [showSearch, setShowSearch] = useState(false);
+  const [showNewRunModal, setShowNewRunModal] = useState(false);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -81,8 +83,21 @@ export function TopBar() {
           </div>
         </div>
 
-        {/* Right: Search + Notifications + User */}
+        {/* Right: Actions + Search + Notifications + User */}
         <div className="flex items-center gap-3">
+          {/* Nova Run Button */}
+          <button
+            onClick={() => setShowNewRunModal(true)}
+            className="flex items-center gap-2 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg transition-all shadow-lg active:scale-95"
+          >
+            <Plus className="w-4 h-4" />
+            <span className="text-xs font-bold uppercase tracking-wider">Nova Run</span>
+          </button>
+
+          <div
+            style={{ width: "1px", height: "20px", backgroundColor: "var(--border)", margin: "0 4px" }}
+          />
+
           {/* Search Box */}
           <button
             onClick={() => setShowSearch(true)}
@@ -139,7 +154,7 @@ export function TopBar() {
                   color: "var(--text-primary)",
                 }}
               >
-                C
+                E
               </span>
             </div>
             {/* Name */}
@@ -151,7 +166,7 @@ export function TopBar() {
                 color: "var(--text-secondary)",
               }}
             >
-              Carlos
+              Everton
             </span>
           </div>
         </div>
@@ -177,6 +192,16 @@ export function TopBar() {
           </div>
         </div>
       )}
+      {/* New Run Modal */}
+      <NewRunModal 
+        isOpen={showNewRunModal} 
+        onClose={() => setShowNewRunModal(false)}
+        onSuccess={() => {
+          // Success is handled by the modal itself (toast, close)
+          // But we could trigger a refresh here if needed
+          window.location.reload(); // Simple refresh for now to see the new run
+        }}
+      />
     </>
   );
 }
